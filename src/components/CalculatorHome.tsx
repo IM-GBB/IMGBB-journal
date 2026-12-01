@@ -8,6 +8,13 @@ function num(v: string) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function usd(n: number) {
+  return `$${Math.abs(n).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 function Field({
   label,
   value,
@@ -79,11 +86,11 @@ export default function CalculatorHome() {
           </div>
           <div className="rounded-xl bg-[#f0fdf4] px-4 py-3">
             <div className="text-xs text-[#16a34a]">TP Profit</div>
-            <div className="mt-1 text-xl font-semibold text-[#16a34a]">{money(result.tpPnl)}</div>
+            <div className="mt-1 text-xl font-semibold text-[#16a34a]">+{usd(result.tpPnl)}</div>
           </div>
           <div className="rounded-xl bg-[#fef2f2] px-4 py-3">
             <div className="text-xs text-[#ef4444]">SL Loss</div>
-            <div className="mt-1 text-xl font-semibold text-[#ef4444]">-{money(result.slPnl).replace(/^-/, "")}</div>
+            <div className="mt-1 text-xl font-semibold text-[#ef4444]">-{usd(result.slPnl)}</div>
           </div>
         </div>
       </section>
