@@ -10,6 +10,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const items = [
     { href: "/dashboard", label: "Dashboard" },
     { href: "/", label: "Day View" },
+    { href: "/calculator", label: "Calculator" },
     { href: "/notebook", label: "Notebook" },
     { href: "/progress", label: "Progress" },
     { href: "/stock", label: "Stock Journal" },
