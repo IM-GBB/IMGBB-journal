@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { money } from "@/lib/format";
+
+const KEY = "imgbb-calculator";
 
 function num(v: string) {
   const n = Number(v);
@@ -13,6 +15,16 @@ function usd(n: number) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+function load() {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? (JSON.parse(raw) as { seed?: string; lev?: string; tp?: string; sl?: string }) : null;
+  } catch {
+    return null;
+  }
 }
 
 function Field({
@@ -47,6 +59,23 @@ export default function CalculatorHome() {
   const [lev, setLev] = useState("10");
   const [tp, setTp] = useState("2");
   const [sl, setSl] = useState("1");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const saved = load();
+    if (saved) {
+      if (saved.seed != null) setSeed(saved.seed);
+      if (saved.lev != null) setLev(saved.lev);
+      if (saved.tp != null) setTp(saved.tp);
+      if (saved.sl != null) setSl(saved.sl);
+    }
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    localStorage.setItem(KEY, JSON.stringify({ seed, lev, tp, sl }));
+  }, [ready, seed, lev, tp, sl]);
 
   const result = useMemo(() => {
     const s = Math.max(0, num(seed));
