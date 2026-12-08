@@ -80,6 +80,12 @@ export default function CalendarHome() {
   }, [trades]);
 
   const monthDays = useMemo(() => days.filter((d) => d.dateKst.startsWith(month)).slice().reverse(), [days, month]);
+  const monthNet = useMemo(() => monthDays.reduce((s, d) => s + d.netPnl, 0), [monthDays]);
+  const monthRebate = useMemo(
+    () => rebates.filter((r) => r.dateKst.startsWith(month)).reduce((s, r) => s + r.amount, 0),
+    [rebates, month],
+  );
+  const monthTotal = monthNet + monthRebate;
   const y = Number(month.slice(0, 4)) || Number(today.slice(0, 4));
   const mo = Number(month.slice(5, 7)) || Number(today.slice(5, 7));
   const count = daysInMonth(y, mo);
@@ -137,6 +143,11 @@ export default function CalendarHome() {
           <div>
             <p className="text-sm text-[#6b7280]">IMGBB Journal</p>
             <h1 className="mt-1 text-3xl font-semibold">Day View</h1>
+            <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+              <span className="text-[#6b7280]">{month}</span>
+              <span className={`font-semibold ${monthNet >= 0 ? "text-[#16a34a]" : "text-[#ef4444]"}`}>{money(monthNet)}</span>
+              <span className="text-[#6b7280]">({money(monthTotal)})</span>
+            </div>
           </div>
           <button onClick={syncToday} disabled={syncBusy} className="rounded-lg bg-[#6d5cff] px-4 py-2 text-sm text-white disabled:opacity-50">{syncBusy ? "IMGBB…" : "IMGBB"}</button>
         </div>
