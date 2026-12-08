@@ -17,6 +17,11 @@ function usd(n: number) {
   })}`;
 }
 
+function krw(n: number) {
+  const sign = n > 0 ? "+" : n < 0 ? "-" : "";
+  return `${sign}₩${Math.abs(Math.round(n)).toLocaleString()}`;
+}
+
 function load() {
   if (typeof window === "undefined") return null;
   try {
@@ -161,12 +166,96 @@ function ArithmeticCalc() {
   );
 }
 
+function FxPanel({
+  rate,
+  date,
+  busy,
+  onRefresh,
+  tp,
+  sl,
+}: {
+  rate: number | null;
+  date: string;
+  busy: boolean;
+  onRefresh: () => void;
+  tp: number;
+  sl: number;
+}) {
+  const [manual, setManual] = useState("100");
+  const m = Math.max(0, num(manual));
+  const manualKrw = rate ? m * rate : null;
+  const tpKrw = rate ? tp * rate : null;
+  const slKrw = rate ? sl * rate : null;
+
+  return (
+    <aside className="h-fit w-full rounded-2xl border border-[#e5e7eb] bg-white p-4 shadow-sm lg:sticky lg:top-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-xs text-[#6b7280]">USD / KRW</div>
+          <div className="mt-1 text-xl font-semibold">{rate ? rate.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}</div>
+          <div className="text-[11px] text-[#9ca3af]">{date || (busy ? "loading…" : "—")}</div>
+        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={busy}
+          className="rounded-lg border border-[#e5e7eb] px-2 py-1 text-xs text-[#6b7280] disabled:opacity-50"
+        >
+          {busy ? "…" : "Refresh"}
+        </button>
+      </div>
+
+      <div className="mt-4 space-y-3 border-t border-[#f3f4f6] pt-4">
+        <div>
+          <div className="text-xs text-[#16a34a]">TP in KRW</div>
+          <div className="mt-0.5 font-semibold text-[#16a34a]">{tpKrw == null ? "—" : krw(tpKrw)}</div>
+        </div>
+        <div>
+          <div className="text-xs text-[#ef4444]">SL in KRW</div>
+          <div className="mt-0.5 font-semibold text-[#ef4444]">{slKrw == null ? "—" : `-${krw(slKrw).replace(/^-/, "")}`}</div>
+        </div>
+      </div>
+
+      <div className="mt-4 border-t border-[#f3f4f6] pt-4">
+        <div className="text-xs text-[#6b7280]">Manual USD</div>
+        <div className="mt-1 flex items-center rounded-xl border border-[#e5e7eb] px-3">
+          <input
+            inputMode="decimal"
+            value={manual}
+            onChange={(e) => setManual(e.target.value)}
+            className="w-full bg-transparent py-2 text-lg font-semibold outline-none"
+          />
+          <span className="text-sm text-[#9ca3af]">$</span>
+        </div>
+        <div className="mt-2 text-lg font-semibold">{manualKrw == null ? "—" : `₩${Math.round(manualKrw).toLocaleString()}`}</div>
+      </div>
+    </aside>
+  );
+}
+
 export default function CalculatorHome() {
   const [seed, setSeed] = useState("1000");
   const [lev, setLev] = useState("10");
   const [tp, setTp] = useState("2");
   const [sl, setSl] = useState("1");
   const [ready, setReady] = useState(false);
+  const [rate, setRate] = useState<number | null>(null);
+  const [fxDate, setFxDate] = useState("");
+  const [fxBusy, setFxBusy] = useState(false);
+
+  async function loadFx() {
+    setFxBusy(true);
+    try {
+      const res = await fetch("/api/fx", { cache: "no-store" });
+      const json = await res.json();
+      if (res.ok && json.rate) {
+        setRate(Number(json.rate));
+        setFxDate(json.date || "");
+      }
+    } finally {
+      setFxBusy(false);
+    }
+  }
 
   useEffect(() => {
     const saved = load();
@@ -177,6 +266,7 @@ export default function CalculatorHome() {
       if (saved.sl != null) setSl(saved.sl);
     }
     setReady(true);
+    loadFx();
   }, []);
 
   useEffect(() => {
@@ -197,41 +287,47 @@ export default function CalculatorHome() {
   }, [seed, lev, tp, sl]);
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-10">
+    <main className="mx-auto max-w-6xl px-4 py-10">
       <p className="text-sm text-[#6b7280]">IMGBB Journal</p>
       <h1 className="mt-1 text-3xl font-semibold">Calculator</h1>
 
-      <section className="mt-6 rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-sm">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Seed" value={seed} onChange={setSeed} suffix="$" />
-          <Field label="Leverage" value={lev} onChange={setLev} suffix="x" />
-          <Field label="Take Profit" value={tp} onChange={setTp} suffix="%" />
-          <Field label="Stop Loss" value={sl} onChange={setSl} suffix="%" />
-        </div>
-
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl bg-[#f9fafb] px-4 py-3">
-            <div className="text-xs text-[#6b7280]">Position</div>
-            <div className="mt-1 text-xl font-semibold">{money(result.position)}</div>
-          </div>
-          <div className="rounded-xl bg-[#f9fafb] px-4 py-3">
-            <div className="text-xs text-[#6b7280]">Risk / Reward</div>
-            <div className="mt-1 text-xl font-semibold">
-              {result.rr == null ? "—" : result.rr.toFixed(2)}
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="min-w-0">
+          <section className="rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-sm">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Seed" value={seed} onChange={setSeed} suffix="$" />
+              <Field label="Leverage" value={lev} onChange={setLev} suffix="x" />
+              <Field label="Take Profit" value={tp} onChange={setTp} suffix="%" />
+              <Field label="Stop Loss" value={sl} onChange={setSl} suffix="%" />
             </div>
-          </div>
-          <div className="rounded-xl bg-[#f0fdf4] px-4 py-3">
-            <div className="text-xs text-[#16a34a]">TP Profit</div>
-            <div className="mt-1 text-xl font-semibold text-[#16a34a]">+{usd(result.tpPnl)}</div>
-          </div>
-          <div className="rounded-xl bg-[#fef2f2] px-4 py-3">
-            <div className="text-xs text-[#ef4444]">SL Loss</div>
-            <div className="mt-1 text-xl font-semibold text-[#ef4444]">-{usd(result.slPnl)}</div>
-          </div>
-        </div>
-      </section>
 
-      <ArithmeticCalc />
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl bg-[#f9fafb] px-4 py-3">
+                <div className="text-xs text-[#6b7280]">Position</div>
+                <div className="mt-1 text-xl font-semibold">{money(result.position)}</div>
+              </div>
+              <div className="rounded-xl bg-[#f9fafb] px-4 py-3">
+                <div className="text-xs text-[#6b7280]">Risk / Reward</div>
+                <div className="mt-1 text-xl font-semibold">
+                  {result.rr == null ? "—" : result.rr.toFixed(2)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#f0fdf4] px-4 py-3">
+                <div className="text-xs text-[#16a34a]">TP Profit</div>
+                <div className="mt-1 text-xl font-semibold text-[#16a34a]">+{usd(result.tpPnl)}</div>
+              </div>
+              <div className="rounded-xl bg-[#fef2f2] px-4 py-3">
+                <div className="text-xs text-[#ef4444]">SL Loss</div>
+                <div className="mt-1 text-xl font-semibold text-[#ef4444]">-{usd(result.slPnl)}</div>
+              </div>
+            </div>
+          </section>
+
+          <ArithmeticCalc />
+        </div>
+
+        <FxPanel rate={rate} date={fxDate} busy={fxBusy} onRefresh={loadFx} tp={result.tpPnl} sl={result.slPnl} />
+      </div>
     </main>
   );
 }
