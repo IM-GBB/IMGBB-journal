@@ -22,19 +22,23 @@ function shortMoney(n: number) {
 export default function PnlCalendar() {
   const today = kstDateKey();
   const [days, setDays] = useState<DayStats[]>([]);
+  const [rebates, setRebates] = useState<{ dateKst: string; amount: number }[]>([]);
   const [month, setMonth] = useState(today.slice(0, 7));
 
   useEffect(() => {
-    fetch("/api/overview")
-      .then((r) => r.json())
-      .then((j) => {
-        const list: DayStats[] = j.days || [];
-        setDays(list);
-        if (list.length) setMonth(list[list.length - 1].dateKst.slice(0, 7));
-      });
+    Promise.all([
+      fetch("/api/overview").then((r) => r.json()),
+      fetch("/api/rebates").then((r) => r.json()).catch(() => ({ rebates: [] })),
+    ]).then(([ov, rb]) => {
+      const list: DayStats[] = ov.days || [];
+      setDays(list);
+      setRebates(rb.rebates || []);
+      if (list.length) setMonth(list[list.length - 1].dateKst.slice(0, 7));
+    });
   }, []);
 
   const statsMap = useMemo(() => new Map(days.map((d) => [d.dateKst, d])), [days]);
+  const rebateMap = useMemo(() => new Map(rebates.map((r) => [r.dateKst, r.amount])), [rebates]);
   const y = Number(month.slice(0, 4)) || Number(today.slice(0, 4));
   const mo = Number(month.slice(5, 7)) || Number(today.slice(5, 7));
   const count = daysInMonth(y, mo);
@@ -43,6 +47,8 @@ export default function PnlCalendar() {
 
   const monthStats = days.filter((d) => d.dateKst.startsWith(month));
   const monthNet = monthStats.reduce((s, d) => s + d.netPnl, 0);
+  const monthRebate = rebates.filter((r) => r.dateKst.startsWith(month)).reduce((s, r) => s + r.amount, 0);
+  const monthTotal = monthNet + monthRebate;
   const monthTrades = monthStats.reduce((s, d) => s + d.trades, 0);
 
   return (
@@ -57,10 +63,14 @@ export default function PnlCalendar() {
           <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} className="h-9 w-9 rounded-lg text-[#6b7280] hover:bg-[#f3f4f6]">›</button>
         </div>
 
-        <div className="mb-4 flex gap-6 text-sm">
+        <div className="mb-4 flex flex-wrap gap-6 text-sm">
           <div>
             <div className="text-xs text-[#6b7280]">Month Net</div>
             <div className={`font-semibold ${monthNet >= 0 ? "text-[#16a34a]" : "text-[#ef4444]"}`}>{money(monthNet)}</div>
+          </div>
+          <div>
+            <div className="text-xs text-[#6b7280]">With rebate</div>
+            <div className={`font-semibold ${monthTotal >= 0 ? "text-[#16a34a]" : "text-[#ef4444]"}`}>{money(monthTotal)}</div>
           </div>
           <div>
             <div className="text-xs text-[#6b7280]">Trades</div>
@@ -77,19 +87,26 @@ export default function PnlCalendar() {
             const day = String(i + 1).padStart(2, "0");
             const key = `${month}-${day}`;
             const st = statsMap.get(key);
-            const win = Boolean(st && st.netPnl > 0);
-            const loss = Boolean(st && st.netPnl < 0);
+            const rebate = rebateMap.get(key) || 0;
+            const total = (st?.netPnl || 0) + rebate;
+            const win = total > 0;
+            const loss = total < 0;
             const isToday = key === today;
             return (
               <Link
                 key={key}
                 href={`/journal/${key}`}
-                className={`flex min-h-[64px] flex-col items-center justify-center rounded-lg py-1 text-sm ${
+                className={`flex min-h-[72px] flex-col items-center justify-center rounded-lg py-1 text-sm ${
                   isToday ? "ring-2 ring-[#6d5cff] " : ""
                 }${win ? "bg-[#dcfce7] text-[#16a34a]" : loss ? "bg-[#fee2e2] text-[#ef4444]" : "text-[#374151] hover:bg-[#f9fafb]"}`}
               >
                 <span className="font-medium">{i + 1}</span>
-                {st ? <span className="mt-0.5 text-[11px] font-semibold">{shortMoney(st.netPnl)}</span> : null}
+                {st || rebate ? (
+                  <>
+                    <span className="mt-0.5 text-[11px] font-semibold">{shortMoney(st?.netPnl || 0)}</span>
+                    {rebate ? <span className="text-[10px] text-[#6b7280]">({shortMoney(total)})</span> : null}
+                  </>
+                ) : null}
               </Link>
             );
           })}
