@@ -54,6 +54,113 @@ function Field({
   );
 }
 
+function ArithmeticCalc() {
+  const [display, setDisplay] = useState("0");
+  const [prev, setPrev] = useState<number | null>(null);
+  const [op, setOp] = useState<string | null>(null);
+  const [fresh, setFresh] = useState(false);
+
+  function inputDigit(d: string) {
+    setDisplay((cur) => {
+      if (fresh || cur === "0") return d;
+      if (cur === "-0") return "-" + d;
+      return cur + d;
+    });
+    setFresh(false);
+  }
+  function inputDot() {
+    setDisplay((cur) => {
+      if (fresh) return "0.";
+      if (cur.includes(".")) return cur;
+      return cur + ".";
+    });
+    setFresh(false);
+  }
+  function clear() {
+    setDisplay("0");
+    setPrev(null);
+    setOp(null);
+    setFresh(false);
+  }
+  function toggleSign() {
+    setDisplay((cur) => (cur.startsWith("-") ? cur.slice(1) : "-" + cur));
+  }
+  function back() {
+    setDisplay((cur) => {
+      if (fresh || cur.length <= 1 || (cur.length === 2 && cur.startsWith("-"))) return "0";
+      return cur.slice(0, -1);
+    });
+    setFresh(false);
+  }
+  function apply(a: number, b: number, operator: string) {
+    if (operator === "+") return a + b;
+    if (operator === "-") return a - b;
+    if (operator === "×") return a * b;
+    if (operator === "÷") return b === 0 ? NaN : a / b;
+    return b;
+  }
+  function chooseOp(next: string) {
+    const current = Number(display);
+    if (prev != null && op && !fresh) {
+      const result = apply(prev, current, op);
+      setDisplay(Number.isFinite(result) ? String(result) : "Error");
+      setPrev(Number.isFinite(result) ? result : null);
+    } else {
+      setPrev(current);
+    }
+    setOp(next);
+    setFresh(true);
+  }
+  function equals() {
+    if (prev == null || !op) return;
+    const current = Number(display);
+    const result = apply(prev, current, op);
+    setDisplay(Number.isFinite(result) ? String(result) : "Error");
+    setPrev(null);
+    setOp(null);
+    setFresh(true);
+  }
+
+  const keys = ["C", "±", "⌫", "÷", "7", "8", "9", "×", "4", "5", "6", "-", "1", "2", "3", "+", "0", ".", "="];
+
+  function onKey(k: string) {
+    if (k === "C") return clear();
+    if (k === "±") return toggleSign();
+    if (k === "⌫") return back();
+    if (k === ".") return inputDot();
+    if (k === "=") return equals();
+    if (["+", "-", "×", "÷"].includes(k)) return chooseOp(k);
+    inputDigit(k);
+  }
+
+  return (
+    <section className="mt-6 rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-sm">
+      <div className="text-xs text-[#6b7280]">Arithmetic</div>
+      <div className="mt-2 mb-3 overflow-x-auto rounded-xl bg-[#f9fafb] px-4 py-3 text-right text-3xl font-semibold tracking-tight">
+        {display}
+      </div>
+      <div className="grid grid-cols-4 gap-2">
+        {keys.map((k) => {
+          const isOp = ["+", "-", "×", "÷", "="].includes(k);
+          const isZero = k === "0";
+          return (
+            <button
+              key={k}
+              type="button"
+              onClick={() => onKey(k)}
+              className={`rounded-xl py-3 text-lg font-medium ${
+                isOp ? "bg-[#6d5cff] text-white" : "bg-[#f3f4f6] text-[#111827] hover:bg-[#e5e7eb]"
+              } ${isZero ? "col-span-2" : ""}`}
+            >
+              {k}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export default function CalculatorHome() {
   const [seed, setSeed] = useState("1000");
   const [lev, setLev] = useState("10");
@@ -123,6 +230,8 @@ export default function CalculatorHome() {
           </div>
         </div>
       </section>
+
+      <ArithmeticCalc />
     </main>
   );
 }
