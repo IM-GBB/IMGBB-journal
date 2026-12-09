@@ -4,13 +4,24 @@ import { useEffect, useMemo, useState } from "react";
 import type { DayStats } from "@/lib/types";
 import { money } from "@/lib/format";
 
+const SEED_KEY = "imgbb-seed";
+
+function pct(n: number | null) {
+  if (n == null) return "\u2014";
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(2)}%`;
+}
+
 export default function ProgressHome() {
   const [days, setDays] = useState<DayStats[]>([]);
   const [rebates, setRebates] = useState<{ dateKst: string; amount: number }[]>([]);
   const [year, setYear] = useState("");
   const [month, setMonth] = useState("all");
+  const [seed, setSeed] = useState("");
 
   useEffect(() => {
+    const saved = localStorage.getItem(SEED_KEY);
+    if (saved) setSeed(saved);
     Promise.all([
       fetch("/api/overview").then((r) => r.json()),
       fetch("/api/rebates").then((r) => r.json()).catch(() => ({ rebates: [] })),
@@ -21,6 +32,10 @@ export default function ProgressHome() {
       if (list.length) setYear(list[list.length - 1].dateKst.slice(0, 4));
     });
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem(SEED_KEY, seed);
+  }, [seed]);
 
   const rebateMap = useMemo(() => new Map(rebates.map((r) => [r.dateKst, r.amount])), [rebates]);
   const years = useMemo(() => [...new Set(days.map((d) => d.dateKst.slice(0, 4)))].sort().reverse(), [days]);
@@ -48,12 +63,15 @@ export default function ProgressHome() {
     return { net, rebate, total: net + rebate, trades, wins, winDays, best, worst };
   }, [filtered, rebateMap]);
 
+  const seedN = Number(seed);
+  const roi = seedN > 0 ? (stats.total / seedN) * 100 : null;
+
   return (
     <main className="mx-auto max-w-4xl px-4 py-10">
       <p className="text-sm text-[#6b7280]">Progress</p>
       <h1 className="mt-1 text-3xl font-semibold">Tracker</h1>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <select value={year} onChange={(e) => { setYear(e.target.value); setMonth("all"); }} className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm">
           {years.map((y) => (
             <option key={y} value={y}>{y}</option>
@@ -65,17 +83,29 @@ export default function ProgressHome() {
             <option key={m} value={m}>{m}</option>
           ))}
         </select>
+        <label className="flex items-center gap-2 text-sm text-[#6b7280]">
+          Seed
+          <input
+            inputMode="decimal"
+            value={seed}
+            onChange={(e) => setSeed(e.target.value)}
+            placeholder="5000"
+            className="w-28 rounded-lg border border-[#e5e7eb] bg-white px-2 py-1 font-semibold text-[#111827] outline-none"
+          />
+          $
+        </label>
       </div>
 
       <section className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card k="Period Net" v={money(stats.net)} good={stats.net} />
         <Card k="Period Rebate" v={money(stats.rebate)} good={stats.rebate} />
         <Card k="Net + Rebate" v={money(stats.total)} good={stats.total} />
+        <Card k="Seed ROI" v={pct(roi)} good={roi ?? undefined} />
         <Card k="Win days" v={`${stats.winDays} / ${filtered.length}`} />
         <Card k="Trades" v={String(stats.trades)} />
-        <Card k="Win rate" v={stats.trades ? `${((stats.wins / stats.trades) * 100).toFixed(0)}%` : "—"} />
-        <Card k="Best day" v={stats.best ? `${stats.best.dateKst} ${money(stats.best.netPnl)}` : "—"} good={1} />
-        <Card k="Worst day" v={stats.worst ? `${stats.worst.dateKst} ${money(stats.worst.netPnl)}` : "—"} good={-1} />
+        <Card k="Win rate" v={stats.trades ? `${((stats.wins / stats.trades) * 100).toFixed(0)}%` : "\u2014"} />
+        <Card k="Best day" v={stats.best ? `${stats.best.dateKst} ${money(stats.best.netPnl)}` : "\u2014"} good={1} />
+        <Card k="Worst day" v={stats.worst ? `${stats.worst.dateKst} ${money(stats.worst.netPnl)}` : "\u2014"} good={-1} />
       </section>
 
       <section className="mt-8 overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white shadow-sm">
