@@ -9,6 +9,13 @@ import { RichText, asHtml } from "@/components/RichText";
 type Range = "D" | "W" | "M" | "Y";
 type Memo = { id: string; body: string; createdAt: string; pinned?: boolean };
 const COLORS = ["#fef3c7", "#fce7f3", "#dbeafe", "#dcfce7"];
+const SEED_KEY = "imgbb-seed";
+
+function pct(n: number | null) {
+  if (n == null) return "\u2014";
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(2)}%`;
+}
 
 export default function DashboardHome() {
   const [days, setDays] = useState<DayStats[]>([]);
@@ -26,8 +33,11 @@ export default function DashboardHome() {
   const [adding, setAdding] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
+  const [seed, setSeed] = useState("");
 
   useEffect(() => {
+    const saved = localStorage.getItem(SEED_KEY);
+    if (saved) setSeed(saved);
     Promise.all([
       fetch("/api/overview").then((r) => r.json()),
       fetch("/api/trades").then((r) => r.json()),
@@ -43,6 +53,10 @@ export default function DashboardHome() {
       setMemos(mm.memos || []);
     });
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem(SEED_KEY, seed);
+  }, [seed]);
 
   const rebateMap = useMemo(() => new Map(rebates.map((r) => [r.dateKst, r.amount])), [rebates]);
   const series = useMemo(() => {
@@ -73,11 +87,15 @@ export default function DashboardHome() {
   const monthDays = days.filter((d) => d.dateKst.startsWith(month));
   const monthNet = monthDays.reduce((s, d) => s + d.netPnl, 0);
   const monthRebate = monthDays.reduce((s, d) => s + (rebateMap.get(d.dateKst) || 0), 0);
+  const monthTotal = monthNet + monthRebate;
   const monthTrades = monthDays.reduce((s, d) => s + d.trades, 0);
   const monthWins = monthDays.reduce((s, d) => s + d.wins, 0);
   const allTrades = days.reduce((s, d) => s + d.trades, 0);
   const allRebate = rebates.reduce((s, r) => s + r.amount, 0);
   const winDays = days.filter((d) => d.netPnl > 0).length;
+  const seedN = Number(seed);
+  const roi = seedN > 0 ? (last / seedN) * 100 : null;
+  const monthRoi = seedN > 0 ? (monthTotal / seedN) * 100 : null;
   const symbols = useMemo(() => {
     const map = new Map<string, number>();
     for (const t of trades) {
@@ -144,8 +162,8 @@ export default function DashboardHome() {
       <section className="mt-6">
         {mottoEdit ? (
           <div className="rounded-2xl border border-[#e5e7eb] bg-white p-4 shadow-sm">
-            <input className="w-full rounded-lg border border-[#e5e7eb] px-3 py-2 text-lg font-semibold" value={mottoDraft} onChange={(e) => setMottoDraft(e.target.value)} placeholder="큰 좌우명" />
-            <input className="mt-2 w-full rounded-lg border border-[#e5e7eb] px-3 py-2 text-sm" value={mottoSubDraft} onChange={(e) => setMottoSubDraft(e.target.value)} placeholder="작은 좌우명" />
+            <input className="w-full rounded-lg border border-[#e5e7eb] px-3 py-2 text-lg font-semibold" value={mottoDraft} onChange={(e) => setMottoDraft(e.target.value)} placeholder="\ub9ac\ub300\uc88b\uc740 \uc88c\uc6b0\uba85" />
+            <input className="mt-2 w-full rounded-lg border border-[#e5e7eb] px-3 py-2 text-sm" value={mottoSubDraft} onChange={(e) => setMottoSubDraft(e.target.value)} placeholder="\uc791\uc740 \uc88c\uc6b0\uba85" />
             <div className="mt-2 flex justify-end gap-2">
               <button onClick={() => setMottoEdit(false)} className="px-3 py-1 text-sm text-[#6b7280]">Cancel</button>
               <button onClick={saveMotto} className="rounded-lg bg-[#6d5cff] px-3 py-1 text-sm text-white">Save</button>
@@ -153,14 +171,14 @@ export default function DashboardHome() {
           </div>
         ) : (
           <button type="button" onClick={() => { setMottoDraft(motto); setMottoSubDraft(mottoSub); setMottoEdit(true); }} className="min-h-[56px] w-full text-left">
-            <p className={`text-2xl font-bold leading-snug md:text-3xl ${motto ? "text-[#111827]" : "text-[#d1d5db]"}`}>{motto || "…"}</p>
+            <p className={`text-2xl font-bold leading-snug md:text-3xl ${motto ? "text-[#111827]" : "text-[#d1d5db]"}`}>{motto || "\u2026"}</p>
             {mottoSub ? <p className="mt-2 text-sm text-[#6b7280]">{mottoSub}</p> : null}
           </button>
         )}
       </section>
       <section className="mt-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <button type="button" onClick={() => setMemoOpen((v) => !v)} className="text-lg font-semibold">Memo {memoOpen ? "▾" : "▸"}</button>
+          <button type="button" onClick={() => setMemoOpen((v) => !v)} className="text-lg font-semibold">Memo {memoOpen ? "\u25be" : "\u25b8"}</button>
           <button onClick={() => { setAdding(true); setMemoOpen(true); }} className="rounded-full border border-[#e5e7eb] bg-white px-3 py-1 text-xs text-[#6b7280]">Add memo</button>
         </div>
         {memoOpen ? (
@@ -201,21 +219,34 @@ export default function DashboardHome() {
           </>
         ) : null}
       </section>
-      <section className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mt-6 flex items-center gap-2 text-sm">
+        <span className="text-[#6b7280]">Seed</span>
+        <input
+          inputMode="decimal"
+          value={seed}
+          onChange={(e) => setSeed(e.target.value)}
+          placeholder="5000"
+          className="w-28 rounded-lg border border-[#e5e7eb] bg-white px-2 py-1 font-semibold outline-none"
+        />
+        <span className="text-[#9ca3af]">$</span>
+      </div>
+      <section className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card k="Cumulative Net" v={money(last)} good={last} />
-        <Card k="This month Net" v={money(monthNet)} good={monthNet} />
+        <Card k="Seed ROI" v={pct(roi)} good={roi ?? undefined} />
+        <Card k="This month Net" v={money(monthTotal)} good={monthTotal} />
+        <Card k="Month ROI" v={pct(monthRoi)} good={monthRoi ?? undefined} />
         <Card k="Fee rebate" v={money(allRebate)} good={allRebate} />
         <Card k="Win days" v={`${winDays}/${days.length || 0}`} />
         <Card k="Month trades" v={String(monthTrades)} />
-        <Card k="Month win rate" v={monthTrades ? `${((monthWins / monthTrades) * 100).toFixed(0)}%` : "—"} />
-        <Card k="All trades" v={String(allTrades)} />
-        <Card k="Month rebate" v={money(monthRebate)} good={monthRebate} />
+        <Card k="Month win rate" v={monthTrades ? `${((monthWins / monthTrades) * 100).toFixed(0)}%` : "\u2014"} />
       </section>
       <section className="mt-6 rounded-2xl border border-[#e5e7eb] bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-sm text-[#6b7280]">Cumulative net P&L (from $0)</div>
-            <div className="text-lg font-semibold">{money(last)}</div>
+            <div className="text-lg font-semibold">
+              {money(last)} <span className={last >= 0 ? "text-[#16a34a]" : "text-[#ef4444]"}>{pct(roi)}</span>
+            </div>
           </div>
           <div className="flex rounded-lg border border-[#e5e7eb] p-1">
             {(["D", "W", "M", "Y"] as const).map((r) => (
