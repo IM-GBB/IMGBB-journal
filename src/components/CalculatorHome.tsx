@@ -59,12 +59,16 @@ function Field({
   );
 }
 
-function ArithmeticCalc() {
+function ArithmeticCalc({ onResult }: { onResult: (v: string) => void }) {
   const [display, setDisplay] = useState("0");
   const [prev, setPrev] = useState<number | null>(null);
   const [op, setOp] = useState<string | null>(null);
   const [fresh, setFresh] = useState(false);
 
+  function publish(n: number) {
+    if (!Number.isFinite(n)) return;
+    onResult(String(n));
+  }
   function inputDigit(d: string) {
     setDisplay((cur) => {
       if (fresh || cur === "0") return d;
@@ -110,6 +114,7 @@ function ArithmeticCalc() {
       const result = apply(prev, current, op);
       setDisplay(Number.isFinite(result) ? String(result) : "Error");
       setPrev(Number.isFinite(result) ? result : null);
+      publish(result);
     } else {
       setPrev(current);
     }
@@ -117,13 +122,17 @@ function ArithmeticCalc() {
     setFresh(true);
   }
   function equals() {
-    if (prev == null || !op) return;
+    if (prev == null || !op) {
+      publish(Number(display));
+      return;
+    }
     const current = Number(display);
     const result = apply(prev, current, op);
     setDisplay(Number.isFinite(result) ? String(result) : "Error");
     setPrev(null);
     setOp(null);
     setFresh(true);
+    publish(result);
   }
 
   const keys = ["C", "±", "⌫", "÷", "7", "8", "9", "×", "4", "5", "6", "-", "1", "2", "3", "+", "0", ".", "="];
@@ -173,6 +182,7 @@ function FxPanel({
   onRefresh,
   tp,
   sl,
+  calcUsd,
 }: {
   rate: number | null;
   date: string;
@@ -180,8 +190,12 @@ function FxPanel({
   onRefresh: () => void;
   tp: number;
   sl: number;
+  calcUsd: string;
 }) {
   const [manual, setManual] = useState("100");
+  useEffect(() => {
+    if (calcUsd) setManual(calcUsd);
+  }, [calcUsd]);
   const m = Math.max(0, num(manual));
   const manualKrw = rate ? m * rate : null;
   const tpKrw = rate ? tp * rate : null;
@@ -242,6 +256,7 @@ export default function CalculatorHome() {
   const [rate, setRate] = useState<number | null>(null);
   const [fxDate, setFxDate] = useState("");
   const [fxBusy, setFxBusy] = useState(false);
+  const [calcUsd, setCalcUsd] = useState("");
 
   async function loadFx() {
     setFxBusy(true);
@@ -323,10 +338,10 @@ export default function CalculatorHome() {
             </div>
           </section>
 
-          <ArithmeticCalc />
+          <ArithmeticCalc onResult={setCalcUsd} />
         </div>
 
-        <FxPanel rate={rate} date={fxDate} busy={fxBusy} onRefresh={loadFx} tp={result.tpPnl} sl={result.slPnl} />
+        <FxPanel rate={rate} date={fxDate} busy={fxBusy} onRefresh={loadFx} tp={result.tpPnl} sl={result.slPnl} calcUsd={calcUsd} />
       </div>
     </main>
   );
